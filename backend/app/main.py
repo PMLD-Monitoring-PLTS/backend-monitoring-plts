@@ -15,6 +15,7 @@ from app.core.database import Base, SessionLocal, engine
 from app.core.seeder import seed_superadmin, seed_thresholds
 from app.routers.alerts import router as alerts_router
 from app.routers.auth import router as auth_router
+from app.routers.system import router as system_router
 from app.routers.telemetry import router as telemetry_router
 
 
@@ -49,7 +50,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="PLTS Monitoring API",
     description="API Monitoring PLTS untuk Web Dashboard dan Telegram Bot",
-    version="1.1.0",
+    version="1.2.0",
     lifespan=lifespan,
 )
 
@@ -57,6 +58,7 @@ app = FastAPI(
 app.include_router(auth_router)
 app.include_router(telemetry_router)
 app.include_router(alerts_router)
+app.include_router(system_router)
 
 
 @app.get("/health/db", tags=["System"])
