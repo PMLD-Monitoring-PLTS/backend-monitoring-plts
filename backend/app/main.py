@@ -1,3 +1,4 @@
+import os
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -7,6 +8,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -52,6 +54,20 @@ app = FastAPI(
     description="API Monitoring PLTS untuk Web Dashboard dan Telegram Bot",
     version="1.2.0",
     lifespan=lifespan,
+)
+
+# Konfigurasi CORS agar Web Dashboard dapat mengakses API dari origin berbeda
+raw_origins = os.getenv("CORS_ORIGINS", "*")
+cors_origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
+allow_all_origins = cors_origins == ["*"]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,
+    allow_credentials=not allow_all_origins,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 # Registrasi Router

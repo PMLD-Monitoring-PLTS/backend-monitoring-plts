@@ -1,6 +1,6 @@
 # PLTS Monitoring System — Backend & Ingestion API
 
-Sistem backend berbasis **FastAPI** dan **TimescaleDB** untuk monitoring kondisi kelistrikan Pembangkit Listrik Tenaga Surya (PLTS) secara *real-time*. Sistem ini menyediakan API terotentikasi untuk kebutuhan **Web Dashboard** dan **Telegram Bot**, dilengkapi dengan modul **IoT Simulator / Dummy Data Generator** yang mereplikasi perilaku mikrokontroler (ESP8266) dengan mekanisme *fallback* ke CSV lokal.
+Sistem backend berbasis untuk monitoring kondisi kelistrikan Pembangkit Listrik Tenaga Surya (PLTS) secara *real-time*. Sistem ini menyediakan API terotentikasi untuk kebutuhan **Web Dashboard** dan **Telegram Bot**, dilengkapi dengan modul **IoT Simulator / Dummy Data Generator** yang mereplikasi perilaku mikrokontroler (ESP8266) dengan mekanisme *fallback* ke CSV lokal.
 
 Proyek ini dikembangkan sebagai bagian dari **Proyek Mandiri Lintas Disiplin Ilmu (PMLD)**.
 
@@ -110,6 +110,9 @@ JWT_SECRET_KEY=plts_jwt_secret_key_super_secure_2026_antigravity
 JWT_ALGORITHM=HS256
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES=480
 
+# CORS (Pisahkan dengan koma jika lebih dari satu origin, atau '*' untuk development)
+CORS_ORIGINS=*
+
 # Simulator Configuration
 INTERVAL_SECONDS=60
 SCENARIO=NORMAL
@@ -188,9 +191,13 @@ Setelah backend aktif, dokumentasi interaktif OpenAPI dapat diakses langsung mel
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/auth/login` | Publik | Login Superadmin menggunakan email & password, mengembalikan Bearer JWT Token. |
 | `POST` | `/api/v1/auth/logout` | JWT Bearer | Logout sesi aktif. |
-| `POST` | `/api/v1/telemetry/ingest` | `X-Device-API-Key` | Endpoint penerimaan data telemetri dari mikrokontroler ESP8266 / Simulator. |
+| `POST` | `/api/v1/telemetry/ingest` | `X-Device-API-Key` | Endpoint penerimaan data telemetri dari mikrokontroler ESP8266 / Simulator (otomatis mencatat alert jika melewati threshold). |
 | `GET` | `/api/v1/telemetry/latest` | JWT Bearer | Mengambil pembacaan 9 metrik sensor terakhir dan status sistem (*normal/warning/critical*). |
 | `GET` | `/api/v1/telemetry/history` | JWT Bearer | Mengambil riwayat data historis/grafik tren dengan interval agregasi (`raw`, `5m`, `10m`, `1h`, `1d`). |
+| `GET` | `/api/v1/alerts/config` | JWT Bearer | Mengambil konfigurasi ambang batas *warning* & *critical* saat ini. |
+| `PUT` | `/api/v1/alerts/config` | JWT Bearer | Memperbarui ambang batas *warning* & *critical* pada database. |
+| `GET` | `/api/v1/alerts/log` | JWT Bearer | Mengambil riwayat log peringatan (`from`, `to`, `level`, `limit`) untuk Web Dashboard. |
+| `GET` | `/api/v1/system/status` | JWT Bearer | Mengecek status koneksi device (`device_online`, `ingest_last_seen`) dan versi API. |
 | `GET` | `/health/db` | Publik | Health-check konektivitas engine database. |
 
 ---
@@ -214,7 +221,7 @@ Untuk memantau tabel dan data time-series secara langsung:
 
 ## 🧪 Menjalankan Unit Testing
 
-Proyek ini dilengkapi dengan 14 skenario pengujian komprehensif mencakup autentikasi dan ingestion data.
+Proyek ini dilengkapi dengan pengujian otomatis mencakup autentikasi, telemetri, alerting/thresholds, dan status sistem.
 
 **Menjalankan test secara cepat dan steril via Docker:**
 ```bash
@@ -244,21 +251,29 @@ monitoring-plts-backend/
 │   │   │   ├── dependencies.py  # Dependency injection (JWT User Verification)
 │   │   │   ├── jwt.py           # Pembuatan & verifikasi token JWT
 │   │   │   ├── security.py      # Hashing & verifikasi password via bcrypt
-│   │   │   └── seeder.py        # Idempotent seeder untuk akun Superadmin
+│   │   │   ├── seeder.py        # Idempotent seeder untuk Superadmin & Thresholds
+│   │   │   ├── thresholds.py    # Pembacaan, evaluasi status, & logging alert
+│   │   │   └── timezone.py      # Konverter zona waktu WIB (UTC+7)
 │   │   ├── models/
 │   │   │   ├── telemetry.py     # Model Telemetry TimescaleDB Hypertable
 │   │   │   ├── users.py         # Model User & Auth
-│   │   │   └── ...              # Model Thresholds, AlertLog, TelegramUser
+│   │   │   └── ...              # Model Thresholds, AlertLog, AlertDeliveries, TelegramUser
 │   │   ├── routers/
+│   │   │   ├── alerts.py        # Handler route /alerts/config & /alerts/log
 │   │   │   ├── auth.py          # Handler route /login & /logout
+│   │   │   ├── system.py        # Handler route /system/status
 │   │   │   └── telemetry.py     # Handler route /ingest, /latest, /history
 │   │   ├── schemas/
+│   │   │   ├── alerts.py        # Pydantic schema threshold & alert log
 │   │   │   ├── auth.py          # Pydantic schema request/response auth
+│   │   │   ├── system.py        # Pydantic schema status sistem
 │   │   │   └── telemetry.py     # Pydantic schema metrik telemetri & agregasi
-│   │   └── main.py              # Entrypoint FastAPI, router inclusion, lifespan hypertable
+│   │   └── main.py              # Entrypoint FastAPI, CORS, router, lifespan hypertable
 │   ├── tests/
 │   │   ├── conftest.py          # Pytest fixtures, test database setup, mock client
+│   │   ├── test_alerts.py       # Unit tests /alerts/config & /alerts/log
 │   │   ├── test_auth.py         # Unit tests login, logout, & security tokens
+│   │   ├── test_system.py       # Unit tests /system/status
 │   │   └── test_telemetry.py    # Unit tests ingest, auth guard, latest, & history
 │   ├── Dockerfile               # Multi-stage production Dockerfile untuk backend
 │   └── requirements.txt         # Daftar dependensi Python backend
