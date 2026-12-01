@@ -187,6 +187,12 @@ python simulator/main.py
 Selama PLTS fisik belum ada, simulator meniru ESP8266 dengan model fisik sederhana, bukan angka acak:
 
 - **Desain (asumsi, bisa diubah lewat env `SITE_*` / `PANEL_*` / `BATTERY_WH`):** panel 20 Wp di Yogyakarta, menghadap utara dengan kemiringan 12°, aki VRLA 12 V 7,2 Ah, controller PWM, dan beban 5 V berupa ESP8266, lampu malam, isi daya HP sore, serta kipas siang.
+- **Beban stokastik tapi tetap mengikuti siklus harian** (`simulator/load.py`, gaya model bottom-up RAMP). Tiap tanggal punya jadwal acak sendiri yang konsisten:
+  - lampu menyala saat matahari terbenam (photocell)
+  - isi daya HP sekitar pukul 19 ± 30 menit (tidak setiap hari), dengan arus konstan lalu menurun
+  - kipas siang dalam beberapa jeda
+  - ESP8266 sesekali menarik arus lebih saat mengirim WiFi
+- **Kedipan radiasi per menit karena awan** (`simulator/flicker.py`). Fluktuasinya terbesar saat langit berawan sebagian.
 - **Radiasi matahari** pada bidang panel diambil dari Open-Meteo (gratis, tanpa API key). Kalau offline, simulator memakai model langit cerah dengan awan acak.
 - **Perilaku sistem:** aki mengisi dan mengosong mengikuti selisih daya. Controller memotong arus panel saat aki penuh dan memutus beban saat aki hampir habis. Tegangan dan arus diturunkan dari kondisi itu.
 - **Skenario uji** (`SCENARIO`): `LOW_BATTERY`, `HIGH_LOAD`, `LOW_PANEL_OUTPUT` (lihat `simulator/scenario.py`).

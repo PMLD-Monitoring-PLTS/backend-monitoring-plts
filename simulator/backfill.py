@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 
 from generate import WIB, payload, save_soc
 from main import API_URL, DEVICE_API_KEY, send_telemetry_http
+from flicker import CloudFlicker
 from plant import Plant
 from weather import HistoricalWeather
 
@@ -22,10 +23,12 @@ def main(days: int) -> None:
     now = datetime.now(WIB).replace(second=0, microsecond=0)
     start = (now - timedelta(days=days)).replace(hour=0, minute=0)
     plant = Plant(start_soc=0.6)
+    flicker = CloudFlicker()
     ok = failed = 0
     when = start
     while when < now - STEP:
-        reading = plant.step(when, weather.gti(when), STEP.total_seconds() / 3600)
+        gti, cloud = weather.at(when)
+        reading = plant.step(when, gti * flicker.factor(cloud, STEP.total_seconds() / 60), STEP.total_seconds() / 3600)
         code, body = send_telemetry_http(API_URL, DEVICE_API_KEY, payload(when, reading))
         if code == 200:
             ok += 1

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 import config
+from load import Load
 
 CONVERTER_EFF = 0.88  # buck 12 V → 5 V
 CHARGE_EFF = 0.9  # efisiensi coulomb aki lead-acid
@@ -15,16 +16,6 @@ LVD_SOC = 0.05  # low-voltage disconnect: beban diputus agar aki tidak rusak
 R_INTERNAL = 0.08  # ohm, aki VRLA kecil
 V_ABSORB = 14.4
 V_FLOAT = 13.6
-
-
-def load_profile_w(when: datetime) -> float:
-    """Beban 5 V: ESP8266 + sensor selalu menyala, lampu malam, isi daya HP sore, kipas kecil siang hari."""
-    h = when.hour + when.minute / 60
-    base = 0.6  # ESP8266 + sensor
-    lamp = 3.0 if h >= 18 or h < 5.5 else 0.0
-    phone = 5.0 if 19 <= h < 21 else 0.0
-    fan = 1.5 if 10 <= h < 15 else 0.0
-    return base + lamp + phone + fan
 
 
 def ocv(soc: float) -> float:
@@ -46,12 +37,11 @@ class Reading:
 
 
 class Plant:
-    def __init__(self, start_soc=0.7, load_scale=1.0, panel_scale=1.0, extra_load_w=0.0, noise=True):
+    def __init__(self, start_soc=0.7, load_scale=1.0, panel_scale=1.0, extra_load_w=0.0, noise=True, load: Load | None = None):
         self.soc = start_soc
-        self.load_scale = load_scale
         self.panel_scale = panel_scale
-        self.extra_load_w = extra_load_w
         self.noise = noise
+        self.load = load or Load(scale=load_scale, extra_w=extra_load_w)
 
     def _n(self, value: float, rel: float) -> float:
         return value * (1 + random.gauss(0, rel)) if self.noise else value
@@ -59,7 +49,7 @@ class Plant:
     def step(self, when: datetime, gti: float, dt_hours: float) -> Reading:
         pv_available = config.PANEL_WP * gti / 1000 * config.PANEL_PR * self.panel_scale
         load_on = self.soc > LVD_SOC
-        load_w = (load_profile_w(when) * self.load_scale + self.extra_load_w) if load_on else 0.0
+        load_w = self.load.watts(when) if load_on else 0.0
         load_from_batt = load_w / CONVERTER_EFF
 
         # Aki penuh: controller memotong arus panel, panel hanya menutup kebutuhan beban.

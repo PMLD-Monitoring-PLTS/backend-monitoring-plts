@@ -2,6 +2,7 @@ import json
 import os
 from datetime import datetime, timedelta, timezone
 
+from flicker import CloudFlicker
 from plant import Plant, Reading
 from scenario import get_scenario
 from weather import LiveWeather
@@ -47,6 +48,7 @@ def payload(when: datetime, r: Reading) -> dict:
 
 _plant: Plant | None = None
 _weather = LiveWeather()
+_flicker = CloudFlicker()
 _last: datetime | None = None
 weather_source = "-"
 
@@ -68,8 +70,8 @@ def generate_telemetry(scenario):
     dt_hours = min((now - _last).total_seconds(), 600) / 3600 if _last else 1 / 60
     _last = now
 
-    gti, weather_source = _weather.gti(now)
-    reading = _plant.step(now, gti, dt_hours)
+    gti, cloud, weather_source = _weather.now(now)
+    reading = _plant.step(now, gti * _flicker.factor(cloud, dt_hours * 60), dt_hours)
     if scenario == "NORMAL":
         save_soc(_plant.soc)
     return payload(now, reading)
