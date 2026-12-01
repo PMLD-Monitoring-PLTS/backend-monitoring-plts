@@ -12,7 +12,8 @@ from sqlalchemy.exc import SQLAlchemyError
 
 import app.models  # Import semua model agar terdaftar di Base
 from app.core.database import Base, SessionLocal, engine
-from app.core.seeder import seed_superadmin
+from app.core.seeder import seed_superadmin, seed_thresholds
+from app.routers.alerts import router as alerts_router
 from app.routers.auth import router as auth_router
 from app.routers.telemetry import router as telemetry_router
 
@@ -35,10 +36,11 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"[TimescaleDB] Info/Warning: {e}")
 
-    # 3. Auto-seed superadmin
+    # 3. Auto-seed superadmin & default thresholds
     db = SessionLocal()
     try:
         seed_superadmin(db)
+        seed_thresholds(db)
     finally:
         db.close()
     yield
@@ -54,6 +56,7 @@ app = FastAPI(
 # Registrasi Router
 app.include_router(auth_router)
 app.include_router(telemetry_router)
+app.include_router(alerts_router)
 
 
 @app.get("/health/db", tags=["System"])
