@@ -1,3 +1,6 @@
+from datetime import datetime
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -21,3 +24,23 @@ class ThresholdsConfig(BaseModel):
 class ThresholdsResponse(BaseModel):
     status: str = "success"
     data: ThresholdsConfig
+
+
+class AlertItem(BaseModel):
+    id: str = Field(..., description="ID alert terformat, contoh: alrt_0001")
+    timestamp: datetime
+    level: Literal["warning", "critical"]
+    metric: str
+    value: float
+    threshold: float
+    message: str
+    delivered_to_telegram: bool
+
+
+class AlertsLogData(BaseModel):
+    alerts: list[AlertItem]
+
+
+class AlertsLogResponse(BaseModel):
+    status: str = "success"
+    data: AlertsLogData

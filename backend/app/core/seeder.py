@@ -3,6 +3,7 @@ import os
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
+from app.core.thresholds import DEFAULT_THRESHOLDS
 from app.models.thresholds import Thresholds
 from app.models.users import User
 
@@ -35,18 +36,10 @@ def seed_superadmin(db: Session) -> None:
     print(f"[Seeder] Superadmin '{email}' berhasil dibuat.")
 
 
-DEFAULT_THRESHOLDS = [
-    ("baterai.voltage_low", "warning", 12.0),
-    ("baterai.voltage_low", "critical", 11.5),
-    ("baterai.discharge_current", "warning", -1500.0),
-    ("baterai.discharge_current", "critical", -3000.0),
-]
-
-
 def seed_thresholds(db: Session) -> None:
     """Mengisi nilai threshold default jika belum ada di database."""
     created = 0
-    for metric, level, value in DEFAULT_THRESHOLDS:
+    for (metric, level), value in DEFAULT_THRESHOLDS.items():
         existing = (
             db.query(Thresholds)
             .filter(Thresholds.metric == metric, Thresholds.level == level)
