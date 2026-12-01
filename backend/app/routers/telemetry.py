@@ -1,7 +1,7 @@
-import os
 import csv
 import io
-from datetime import datetime, timedelta, timezone
+import os
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
@@ -11,6 +11,12 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.core.thresholds import (
+    build_breach_alerts,
+    evaluate_system_status,
+    get_thresholds_map,
+)
+from app.core.timezone import WIB, to_wib
 from app.models.telemetry import Telemetry
 from app.models.users import User
 from app.schemas.telemetry import (
@@ -31,19 +37,6 @@ router = APIRouter(
 
 EXPECTED_DEVICE_KEY = os.getenv("DEVICE_API_KEY", "ESP8266_PLTS_SECRET_KEY")
 
-# Zona waktu Indonesia Barat (WIB / UTC+7)
-WIB = timezone(timedelta(hours=7))
-
-
-def to_wib(dt: datetime) -> datetime:
-    """Mengonversi objek datetime apapun ke zona waktu WIB (UTC+7)."""
-    if dt is None:
-        return dt
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=WIB)
-    return dt.astimezone(WIB)
-
-
 # Pemetaan nilai interval dari query param ke interval SQL
 INTERVAL_MAP = {
     "5m":  "5 minutes",
@@ -51,26 +44,6 @@ INTERVAL_MAP = {
     "1h":  "1 hour",
     "1d":  "1 day",
 }
-
-
-def evaluate_system_status(voltage_baterai: float | None, current_baterai: float | None) -> str:
-    """
-    Evaluasi status sistem berdasarkan ambang batas baterai (sesuai API contract):
-    - critical : tegangan <= 11.5 V atau arus discharge <= -3000 mA
-    - warning  : tegangan <= 12.0 V atau arus discharge <= -1500 mA
-    - normal   : selain kondisi di atas
-    """
-    if (voltage_baterai is not None and voltage_baterai <= 11.5) or (
-        current_baterai is not None and current_baterai <= -3000
-    ):
-        return "critical"
-
-    if (voltage_baterai is not None and voltage_baterai <= 12.0) or (
-        current_baterai is not None and current_baterai <= -1500
-    ):
-        return "warning"
-
-    return "normal"
 
 
 @router.post(
@@ -104,8 +77,17 @@ def ingest_telemetry(
         power_baterai=payload.metrics.baterai.power,
     )
 
+    alerts = build_breach_alerts(
+        db=db,
+        timestamp=payload.timestamp,
+        voltage_baterai=payload.metrics.baterai.voltage,
+        current_baterai=payload.metrics.baterai.current,
+    )
+
     try:
         db.add(telemetry_record)
+        if alerts:
+            db.add_all(alerts)
         db.commit()
     except SQLAlchemyError as err:
         db.rollback()
@@ -145,9 +127,11 @@ def get_latest_telemetry(
             detail="Belum ada data telemetri yang tersedia.",
         )
 
+    thresholds = get_thresholds_map(db)
     system_status = evaluate_system_status(
         voltage_baterai=record.load_voltage_baterai,
         current_baterai=record.current_baterai,
+        thresholds=thresholds,
     )
 
     return RealtimeResponse(
@@ -375,7 +359,6 @@ def export_telemetry_csv(
         output = io.StringIO()
         writer = csv.writer(output)
 
-        # Header kolom lengkap 11 metrik
         writer.writerow([
             "timestamp",
             "device_id",
