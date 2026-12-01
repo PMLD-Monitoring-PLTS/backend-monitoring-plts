@@ -41,6 +41,7 @@ services:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-plts_jwt_secret_key_super_secure_2026_antigravity}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-480}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
     depends_on:
       db:
         condition: service_healthy

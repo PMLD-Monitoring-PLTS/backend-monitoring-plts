@@ -3,6 +3,8 @@ import os
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
+from app.core.thresholds import DEFAULT_THRESHOLDS
+from app.models.thresholds import Thresholds
 from app.models.users import User
 
 
@@ -32,3 +34,21 @@ def seed_superadmin(db: Session) -> None:
     db.add(superadmin)
     db.commit()
     print(f"[Seeder] Superadmin '{email}' berhasil dibuat.")
+
+
+def seed_thresholds(db: Session) -> None:
+    """Mengisi nilai threshold default jika belum ada di database."""
+    created = 0
+    for (metric, level), value in DEFAULT_THRESHOLDS.items():
+        existing = (
+            db.query(Thresholds)
+            .filter(Thresholds.metric == metric, Thresholds.level == level)
+            .first()
+        )
+        if not existing:
+            db.add(Thresholds(metric=metric, level=level, threshold_value=value))
+            created += 1
+
+    if created > 0:
+        db.commit()
+        print(f"[Seeder] {created} threshold default berhasil dibuat.")

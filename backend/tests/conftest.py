@@ -13,16 +13,17 @@ from fastapi.testclient import TestClient
 import app.models  # Register semua model ke Base
 from app.main import app as fastapi_app
 from app.core.database import Base, engine, SessionLocal
-from app.core.seeder import seed_superadmin
+from app.core.seeder import seed_superadmin, seed_thresholds
 
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_test_database():
-    """Inisialisasi tabel dan superadmin sebelum seluruh test berjalan."""
+    """Inisialisasi tabel, superadmin, dan threshold default sebelum test berjalan."""
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
         seed_superadmin(db)
+        seed_thresholds(db)
     finally:
         db.close()
     yield

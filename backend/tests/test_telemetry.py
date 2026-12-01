@@ -103,7 +103,6 @@ def test_export_csv_unauthorized(client):
 
 def test_export_csv_success(client, auth_headers, device_headers):
     """Test export CSV berhasil dan formatnya valid."""
-    # Pastikan ada data di database terlebih dahulu
     client.post(
         "/api/v1/telemetry/ingest",
         headers=device_headers,
@@ -111,18 +110,11 @@ def test_export_csv_success(client, auth_headers, device_headers):
     )
 
     response = client.get("/api/v1/telemetry/export/csv", headers=auth_headers)
-
-    # 1. Pastikan status berhasil
     assert response.status_code == 200
-
-    # 2. Pastikan tipe konten adalah text/csv
     assert "text/csv" in response.headers["content-type"]
-
-    # 3. Pastikan header Content-Disposition ada attachment dan nama file .csv
     assert "attachment" in response.headers["content-disposition"]
     assert ".csv" in response.headers["content-disposition"]
 
-    # 4. Baca baris pertama dari CSV dan pastikan header kolomnya benar
     first_line = response.text.splitlines()[0]
     assert first_line == (
         "timestamp,device_id,"
@@ -135,7 +127,6 @@ def test_export_csv_success(client, auth_headers, device_headers):
 def test_export_csv_with_date_filter(client, auth_headers):
     """Test download CSV dengan filter from dan to berjalan dengan baik."""
     now = datetime.now(WIB)
-
     from_str = (now - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%S+07:00")
     to_str = now.strftime("%Y-%m-%dT%H:%M:%S+07:00")
 
@@ -144,6 +135,5 @@ def test_export_csv_with_date_filter(client, auth_headers):
         params={"from": from_str, "to": to_str},
         headers=auth_headers,
     )
-
     assert resp.status_code == 200
     assert "text/csv" in resp.headers["content-type"]
