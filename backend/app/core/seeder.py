@@ -23,12 +23,17 @@ def seed_superadmin(db: Session) -> None:
     # Cek apakah akun sudah ada (idempotent — aman dijalankan berulang kali)
     existing = db.query(User).filter(User.email == email).first()
     if existing:
+        # Superadmin dari versi lama belum punya role; pastikan tetap admin.
+        if existing.role != "admin":
+            existing.role = "admin"
+            db.commit()
         print(f"[Seeder] Superadmin '{email}' sudah ada di database, skip seeding.")
         return
 
     superadmin = User(
         email=email,
         password=hash_password(password),
+        role="admin",
         is_active=True,
     )
     db.add(superadmin)

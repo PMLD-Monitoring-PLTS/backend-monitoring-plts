@@ -29,6 +29,9 @@ class User(Base):
     # Simpan password yang sudah di-hash, bukan password asli
     password = Column(String(255), nullable=False)
 
+    # admin: kelola user & ambang batas; viewer: hanya membaca dan acknowledge alert
+    role = Column(String(20), nullable=False, server_default="viewer")
+
     is_active = Column(
         Boolean,
         nullable=False,

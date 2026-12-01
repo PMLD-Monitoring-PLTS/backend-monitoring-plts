@@ -1,31 +1,35 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from jose import JWTError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.jwt import create_access_token, decode_access_token
-from app.core.security import verify_password
+from app.core.dependencies import get_current_user, get_token_payload, revoke_token
+from app.core.jwt import create_access_token
+from app.core.security import hash_password, verify_password
 from app.models.users import User
-from app.schemas.auth import LoginRequest, LoginResponse, LogoutResponse
+from app.schemas.auth import (
+    ChangePasswordRequest,
+    LoginRequest,
+    LoginResponse,
+    LogoutResponse,
+    MeData,
+    MeResponse,
+)
 
 router = APIRouter(
     prefix="/api/v1/auth",
     tags=["Auth"],
 )
 
-bearer_scheme = HTTPBearer()
-
 
 @router.post(
     "/login",
     response_model=LoginResponse,
     status_code=status.HTTP_200_OK,
-    summary="Login Superadmin",
+    summary="Login",
 )
 def login(payload: LoginRequest, db: Session = Depends(get_db)):
     """
-    Login menggunakan email dan password superadmin.
+    Login menggunakan email dan password.
     Mengembalikan JWT access token yang dipakai untuk mengakses endpoint terproteksi.
     """
     # 1. Cari user berdasarkan email
@@ -45,11 +49,12 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
         )
 
     # 3. Buat dan kembalikan token
-    token = create_access_token(user_id=user.id, email=user.email)
+    token = create_access_token(user_id=user.id, email=user.email, role=user.role)
     return LoginResponse(
         status="success",
         access_token=token,
         token_type="bearer",
+        role=user.role,
     )
 
 
@@ -59,25 +64,31 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
     status_code=status.HTTP_200_OK,
     summary="Logout",
 )
-def logout(
-    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
-):
-    """
-    Logout dari sesi aktif.
-
-    Backend memverifikasi bahwa token yang dikirim valid.
-    Karena JWT bersifat stateless (tidak disimpan di server),
-    logout sepenuhnya ditangani oleh client dengan menghapus token-nya.
-    """
-    try:
-        decode_access_token(credentials.credentials)
-    except JWTError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token tidak valid atau sudah expired.",
-        )
-
+def logout(payload: dict = Depends(get_token_payload), db: Session = Depends(get_db)):
+    """Mencabut token yang sedang dipakai; token itu ditolak walaupun belum kedaluwarsa."""
+    revoke_token(db, payload)
     return LogoutResponse(
         status="success",
         message="Logout berhasil.",
     )
+
+
+@router.get("/me", response_model=MeResponse, summary="Profil pengguna yang sedang login")
+def me(user: User = Depends(get_current_user)):
+    return MeResponse(data=MeData(id=user.id, email=user.email, role=user.role))
+
+
+@router.post("/change-password", response_model=LogoutResponse, summary="Ganti password sendiri")
+def change_password(
+    body: ChangePasswordRequest,
+    payload: dict = Depends(get_token_payload),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Setelah berhasil, token saat ini dicabut sehingga pengguna perlu login ulang."""
+    if not verify_password(body.current_password, user.password):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password saat ini salah.")
+    user.password = hash_password(body.new_password)
+    db.commit()
+    revoke_token(db, payload)
+    return LogoutResponse(message="Password diganti. Silakan login ulang.")

@@ -98,8 +98,11 @@ DATABASE_URL=postgresql+psycopg://postgres:postgres@db:5432/plts_db
 # Port host laptop untuk DBeaver/koneksi luar (Default: 5433 agar tidak bentrok)
 DB_HOST_PORT=5433
 
-# Device Ingestion API Key (Digunakan oleh Simulator & Backend)
-DEVICE_API_KEY=ESP8266_PLTS_SECRET_KEY
+# Device Ingestion API Key (Digunakan oleh Simulator & Backend). Wajib diisi, tanpa default.
+DEVICE_API_KEY=ganti_dengan_string_acak
+
+# Kunci untuk Telegram bot (endpoint /api/v1/internal). Wajib diisi.
+SERVICE_API_KEY=ganti_dengan_string_acak
 
 # Superadmin Credentials (Otomatis dibuat saat pertama kali server start)
 SUPERADMIN_EMAIL=admin@plts.com
@@ -200,6 +203,15 @@ Setelah backend aktif, dokumentasi interaktif OpenAPI dapat diakses langsung mel
 | `GET` | `/api/v1/alerts/log` | JWT Bearer | Mengambil riwayat log peringatan (`from`, `to`, `level`, `limit`) untuk Web Dashboard. |
 | `GET` | `/api/v1/system/status` | JWT Bearer | Mengecek status koneksi device (`device_online`, `ingest_last_seen`) dan versi API. |
 | `GET` | `/health/db` | Publik | Health-check konektivitas engine database. |
+| `GET` | `/api/v1/auth/me` | JWT Bearer | Profil dan role pengguna yang sedang login. |
+| `POST` | `/api/v1/auth/change-password` | JWT Bearer | Ganti password sendiri (token lama dicabut). |
+| `GET/POST/PATCH` | `/api/v1/users` | JWT Bearer (admin) | Kelola pengguna dan role (`admin` / `viewer`). |
+| `GET` | `/api/v1/telemetry/daily` | JWT Bearer | Rekap energi harian (Wh), puncak panel, min/maks baterai, jumlah alert per hari WIB. |
+| `GET` | `/api/v1/alerts/config/audit` | JWT Bearer | Riwayat perubahan ambang batas. |
+| `POST` | `/api/v1/alerts/log/{id}/ack` | JWT Bearer | Tandai alert sudah dilihat. |
+| `*` | `/api/v1/internal/...` | `X-Service-Key` | Endpoint untuk Telegram bot: subscriber dan catatan pengiriman alert. |
+
+> **Alert berbentuk episode.** Satu baris dibuka saat batas terlampaui dan ditutup saat nilai pulih (histeresis 0,1 V / 100 mA). Watchdog membuka alert `device.offline` bila tidak ada data lebih dari 3 menit. Logout mencabut token.
 
 ---
 

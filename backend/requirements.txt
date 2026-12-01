@@ -1,9 +1,11 @@
-fastapi
-uvicorn[standard]
-sqlalchemy
-psycopg[binary]
-pydantic[email]
-python-dotenv
-bcrypt
-python-jose[cryptography]
-email-validator
+# Versi di-pin supaya perilaku (mis. 401 vs 403 tanpa header) sama di semua mesin dan CI.
+fastapi==0.165.0
+starlette==1.10.0
+uvicorn[standard]==0.55.0
+sqlalchemy==2.1.9
+psycopg[binary]==3.3.9
+pydantic[email]==2.14.4
+python-dotenv==1.2.4
+bcrypt==5.0.0
+python-jose[cryptography]==3.5.0
+email-validator==2.4.0

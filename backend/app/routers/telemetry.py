@@ -12,15 +12,19 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.core.thresholds import (
-    build_breach_alerts,
-    evaluate_system_status,
+    evaluate_causes,
     get_thresholds_map,
+    process_alerts,
+    readings_from_record,
 )
 from app.core.timezone import WIB, to_wib
 from app.models.telemetry import Telemetry
 from app.models.users import User
 from app.schemas.telemetry import (
+    DailyResponse,
+    DailySummary,
     ElectricalReading,
+    StatusCause,
     HistoryData,
     HistoryPoint,
     HistoryResponse,
@@ -35,7 +39,9 @@ router = APIRouter(
     tags=["Telemetry"],
 )
 
-EXPECTED_DEVICE_KEY = os.getenv("DEVICE_API_KEY", "ESP8266_PLTS_SECRET_KEY")
+EXPECTED_DEVICE_KEY = os.getenv("DEVICE_API_KEY", "")
+if not EXPECTED_DEVICE_KEY:
+    raise RuntimeError("DEVICE_API_KEY belum dikonfigurasi di .env")
 
 # Pemetaan nilai interval dari query param ke interval SQL
 INTERVAL_MAP = {
@@ -77,17 +83,9 @@ def ingest_telemetry(
         power_baterai=payload.metrics.baterai.power,
     )
 
-    alerts = build_breach_alerts(
-        db=db,
-        timestamp=payload.timestamp,
-        voltage_baterai=payload.metrics.baterai.voltage,
-        current_baterai=payload.metrics.baterai.current,
-    )
-
     try:
         db.add(telemetry_record)
-        if alerts:
-            db.add_all(alerts)
+        process_alerts(db, payload.timestamp, readings_from_record(telemetry_record))
         db.commit()
     except SQLAlchemyError as err:
         db.rollback()
@@ -127,11 +125,9 @@ def get_latest_telemetry(
             detail="Belum ada data telemetri yang tersedia.",
         )
 
-    thresholds = get_thresholds_map(db)
-    system_status = evaluate_system_status(
-        voltage_baterai=record.load_voltage_baterai,
-        current_baterai=record.current_baterai,
-        thresholds=thresholds,
+    causes = evaluate_causes(readings_from_record(record), get_thresholds_map(db))
+    system_status = (
+        "critical" if any(c.level == "critical" for c in causes) else "warning" if causes else "normal"
     )
 
     return RealtimeResponse(
@@ -153,6 +149,7 @@ def get_latest_telemetry(
                 power=record.power_baterai,
             ),
             system_status=system_status,
+            causes=[StatusCause(metric=c.metric, level=c.level, value=c.value, threshold=c.threshold) for c in causes],
             last_updated=to_wib(record.timestamp),
         ),
     )
@@ -216,13 +213,16 @@ def get_telemetry_history(
         )
 
     if resolved_interval == "raw":
+        # Ambil titik TERBARU (DESC) lalu balik ke urutan waktu; +1 untuk mendeteksi data terpotong.
         rows = (
             db.query(Telemetry)
             .filter(Telemetry.timestamp >= resolved_from, Telemetry.timestamp <= resolved_to)
-            .order_by(Telemetry.timestamp.asc())
-            .limit(resolved_limit)
+            .order_by(Telemetry.timestamp.desc())
+            .limit(resolved_limit + 1)
             .all()
         )
+        truncated = len(rows) > resolved_limit
+        rows = list(reversed(rows[:resolved_limit]))
         points = [
             HistoryPoint(
                 timestamp=to_wib(row.timestamp),
@@ -267,16 +267,18 @@ def get_telemetry_history(
                 FROM telemetry
                 WHERE timestamp >= :from_ts AND timestamp <= :to_ts
                 GROUP BY bucket
-                ORDER BY bucket ASC
+                ORDER BY bucket DESC
                 LIMIT :limit
             """),
             {
                 "interval": sql_interval,
                 "from_ts": resolved_from,
                 "to_ts": resolved_to,
-                "limit": resolved_limit,
+                "limit": resolved_limit + 1,
             },
         ).fetchall()
+        truncated = len(rows) > resolved_limit
+        rows = list(reversed(rows[:resolved_limit]))
 
         points = [
             HistoryPoint(
@@ -307,6 +309,7 @@ def get_telemetry_history(
             "to": to_wib(resolved_to),
             "interval": resolved_interval,
             "points": points,
+            "truncated": truncated,
         }),
     )
 
@@ -404,4 +407,111 @@ def export_telemetry_csv(
             "Content-Disposition": f"attachment; filename={filename}",
             "Access-Control-Expose-Headers": "Content-Disposition",
         },
+    )
+
+
+DAILY_SQL = text("""
+    WITH buckets AS (
+        SELECT
+            date_bin(CAST('5 minutes' AS INTERVAL), timestamp, TIMESTAMPTZ '2000-01-01 00:00:00+07') AS bucket,
+            AVG(power_panel)   AS p_panel,
+            AVG(power_beban)   AS p_load,
+            AVG(power_baterai) AS p_batt
+        FROM telemetry
+        WHERE timestamp >= :from_ts AND timestamp < :to_ts
+        GROUP BY bucket
+    ),
+    energy AS (
+        SELECT
+            (bucket AT TIME ZONE 'Asia/Jakarta')::date AS day,
+            SUM(p_panel) * 5 / 60.0                 AS panel_wh,
+            SUM(p_load) * 5 / 60.0                  AS load_wh,
+            SUM(GREATEST(p_batt, 0)) * 5 / 60.0     AS batt_in_wh,
+            SUM(GREATEST(-p_batt, 0)) * 5 / 60.0    AS batt_out_wh,
+            COUNT(*)                                AS n_buckets
+        FROM buckets
+        GROUP BY day
+    ),
+    extremes AS (
+        SELECT
+            (timestamp AT TIME ZONE 'Asia/Jakarta')::date AS day,
+            MAX(power_panel)          AS pmax,
+            MIN(load_voltage_baterai) AS vmin,
+            MAX(load_voltage_baterai) AS vmax
+        FROM telemetry
+        WHERE timestamp >= :from_ts AND timestamp < :to_ts
+        GROUP BY day
+    ),
+    alerts AS (
+        SELECT
+            (timestamp AT TIME ZONE 'Asia/Jakarta')::date AS day,
+            COUNT(*) FILTER (WHERE level = 'warning')  AS n_warning,
+            COUNT(*) FILTER (WHERE level = 'critical') AS n_critical
+        FROM alert_logs
+        WHERE timestamp >= :from_ts AND timestamp < :to_ts
+        GROUP BY day
+    )
+    SELECT e.*, x.pmax, x.vmin, x.vmax,
+           COALESCE(a.n_warning, 0) AS n_warning, COALESCE(a.n_critical, 0) AS n_critical
+    FROM energy e
+    JOIN extremes x USING (day)
+    LEFT JOIN alerts a USING (day)
+    ORDER BY day
+""")
+
+BUCKETS_PER_DAY = 24 * 60 // 5
+
+
+@router.get(
+    "/daily",
+    response_model=DailyResponse,
+    summary="Rekap energi harian (per hari WIB)",
+)
+def get_daily_summary(
+    from_: datetime | None = Query(default=None, alias="from", description="Default: 00.00 WIB, 6 hari sebelum `to`."),
+    to: datetime | None = Query(default=None, description="Default: sekarang."),
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    """
+    Energi (Wh) dihitung dari rata-rata daya per bucket 5 menit dikali 5/60 jam.
+    Bucket tanpa data tidak dijembatani, jadi energi adalah batas bawah bila `coverage` < 100.
+    """
+    now = datetime.now(WIB)
+    resolved_to = to.replace(tzinfo=to.tzinfo or WIB) if to else now
+    if from_:
+        resolved_from = from_.replace(tzinfo=from_.tzinfo or WIB)
+    else:
+        start_today = to_wib(resolved_to).replace(hour=0, minute=0, second=0, microsecond=0)
+        resolved_from = start_today - timedelta(days=6)
+    if resolved_from >= resolved_to:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Parameter `from` harus lebih awal dari `to`.")
+    if resolved_to - resolved_from > timedelta(days=366):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Rentang maksimal 366 hari.")
+
+    rows = db.execute(DAILY_SQL, {"from_ts": resolved_from, "to_ts": resolved_to}).fetchall()
+    today = to_wib(now).date()
+    elapsed_today = max(1, int((now - now.replace(hour=0, minute=0, second=0, microsecond=0)).total_seconds() // 300))
+
+    def coverage(day, n: int) -> float:
+        expected = elapsed_today if day == today else BUCKETS_PER_DAY
+        return round(min(100.0, n / expected * 100), 1)
+
+    return DailyResponse(
+        data=[
+            DailySummary(
+                date=row.day.isoformat(),
+                panel_wh=round(row.panel_wh, 2),
+                load_wh=round(row.load_wh, 2),
+                battery_in_wh=round(row.batt_in_wh, 2),
+                battery_out_wh=round(row.batt_out_wh, 2),
+                panel_pmax=round(row.pmax, 2),
+                battery_vmin=round(row.vmin, 2),
+                battery_vmax=round(row.vmax, 2),
+                coverage=coverage(row.day, row.n_buckets),
+                alerts_warning=row.n_warning,
+                alerts_critical=row.n_critical,
+            )
+            for row in rows
+        ]
     )

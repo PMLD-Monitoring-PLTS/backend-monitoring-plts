@@ -36,7 +36,8 @@ def test_system_status_online_after_ingest(client, auth_headers, device_headers)
     data = body["data"]
     assert data["device_online"] is True
     assert data["ingest_last_seen"] is not None
-    assert data["api_version"] == "1.2.0"
+    assert data["api_version"] == "1.3.0"
+    assert data["server_now"] is not None
 
 
 def test_is_device_online_helper():

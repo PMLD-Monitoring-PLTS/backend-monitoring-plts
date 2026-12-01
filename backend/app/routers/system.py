@@ -47,12 +47,14 @@ def get_system_status(
     )
 
     last_seen_wib = to_wib(latest_timestamp) if latest_timestamp is not None else None
+    now = datetime.now(WIB)
 
     return SystemStatusResponse(
         status="success",
         data=SystemStatusData(
-            device_online=is_device_online(last_seen_wib),
+            device_online=is_device_online(last_seen_wib, now),
             ingest_last_seen=last_seen_wib,
             api_version=request.app.version,
+            server_now=now,
         ),
     )
