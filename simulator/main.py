@@ -11,7 +11,7 @@ import csv_writer
 # Nilai default untuk lokal, bisa di-override via env var
 # (otomatis dipakai saat dijalankan via Docker Compose)
 # ========================================================
-SCENARIO = os.getenv("SCENARIO", "NORMAL")  # Pilihan: NORMAL, LOW_BATTERY, HIGH_LOAD, LOW_PANEL_OUTPUT
+SCENARIO = os.getenv("SCENARIO", "NORMAL")  # Pilihan: NORMAL, LOW_BATTERY, HIGH_LOAD, LOW_PANEL_OUTPUT (lihat scenario.py)
 SIMULATOR_INTERVAL = int(os.getenv("INTERVAL_SECONDS", "60"))  # Interval pengiriman dalam detik
 
 # Target Ingestion API (sesuai API_Contract.yaml)
@@ -19,7 +19,7 @@ SIMULATOR_INTERVAL = int(os.getenv("INTERVAL_SECONDS", "60"))  # Interval pengir
 # Saat lokal : BACKEND_URL=http://localhost:3000 (default)
 BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:3000")
 API_URL = f"{BACKEND_URL}/api/v1/telemetry/ingest"
-DEVICE_API_KEY = os.getenv("DEVICE_API_KEY", "ESP8266_PLTS_SECRET_KEY")
+DEVICE_API_KEY = os.getenv("DEVICE_API_KEY", "")
 
 
 def send_telemetry_http(url: str, api_key: str, payload: dict):
@@ -79,7 +79,11 @@ def main():
 
         # 4. Tampilkan status ke console (seperti Serial Monitor pada ESP)
         if status_code == 200:
-            print(f"[{timestamp}] [{device_id}] HTTP 200 OK -> Data berhasil dicatat server.")
+            m = telemetry["metrics"]
+            print(
+                f"[{timestamp}] HTTP 200 OK  panel {m['panel']['power']} W, beban {m['beban']['power']} W, "
+                f"aki {m['baterai']['voltage']} V {m['baterai']['current']} mA (cuaca: {generate.weather_source})"
+            )
         elif status_code in (400, 401, 403, 500):
             print(f"[{timestamp}] [{device_id}] HTTP {status_code} Error: {response_text}")
         else:

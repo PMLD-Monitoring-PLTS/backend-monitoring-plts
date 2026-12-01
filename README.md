@@ -182,6 +182,24 @@ python simulator/main.py
 
 ---
 
+## 🌤️ Simulator Berbasis Cuaca
+
+Selama PLTS fisik belum ada, simulator meniru ESP8266 dengan model fisik sederhana, bukan angka acak:
+
+- **Desain (asumsi, bisa diubah lewat env `SITE_*` / `PANEL_*` / `BATTERY_WH`):** panel 20 Wp di Yogyakarta, menghadap utara dengan kemiringan 12°, aki VRLA 12 V 7,2 Ah, controller PWM, dan beban 5 V berupa ESP8266, lampu malam, isi daya HP sore, serta kipas siang.
+- **Radiasi matahari** pada bidang panel diambil dari Open-Meteo (gratis, tanpa API key). Kalau offline, simulator memakai model langit cerah dengan awan acak.
+- **Perilaku sistem:** aki mengisi dan mengosong mengikuti selisih daya. Controller memotong arus panel saat aki penuh dan memutus beban saat aki hampir habis. Tegangan dan arus diturunkan dari kondisi itu.
+- **Skenario uji** (`SCENARIO`): `LOW_BATTERY`, `HIGH_LOAD`, `LOW_PANEL_OUTPUT` (lihat `simulator/scenario.py`).
+- **Isi riwayat N hari ke belakang** dari cuaca historis, supaya grafik langsung terisi:
+  ```bash
+  docker compose run --rm simulator python backfill.py 7
+  ```
+- **Self-check model:** `cd simulator && python -m unittest test_plant`
+
+Backend memakai sumber cuaca dan rumus daya yang sama di `GET /api/v1/weather` (cuaca terkini, jam terbit/terbenam, perkiraan daya panel per jam, dan perkiraan energi hari ini).
+
+---
+
 ## 📡 Dokumentasi Endpoint API
 
 Setelah backend aktif, dokumentasi interaktif OpenAPI dapat diakses langsung melalui browser di:

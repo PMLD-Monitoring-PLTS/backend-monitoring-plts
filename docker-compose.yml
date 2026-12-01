@@ -45,6 +45,13 @@ services:
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-480}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
+      # Lokasi & desain panel (asumsi, lihat simulator/config.py); dipakai simulator dan /weather
+      SITE_LAT: ${SITE_LAT:--7.80}
+      SITE_LON: ${SITE_LON:-110.36}
+      PANEL_WP: ${PANEL_WP:-20}
+      PANEL_TILT: ${PANEL_TILT:-12}
+      PANEL_AZIMUTH: ${PANEL_AZIMUTH:-180}
+      PANEL_PR: ${PANEL_PR:-0.75}
     depends_on:
       db:
         condition: service_healthy
@@ -73,6 +80,13 @@ services:
       INTERVAL_SECONDS: ${INTERVAL_SECONDS:-60}
       SCENARIO: ${SCENARIO:-NORMAL}
       CSV_PATH: /app/data/plts_telemetry.csv
+      # Lokasi & desain panel (asumsi, lihat simulator/config.py); dipakai simulator dan /weather
+      SITE_LAT: ${SITE_LAT:--7.80}
+      SITE_LON: ${SITE_LON:-110.36}
+      PANEL_WP: ${PANEL_WP:-20}
+      PANEL_TILT: ${PANEL_TILT:-12}
+      PANEL_AZIMUTH: ${PANEL_AZIMUTH:-180}
+      PANEL_PR: ${PANEL_PR:-0.75}
     depends_on:
       backend:
         condition: service_healthy

@@ -25,6 +25,7 @@ from app.routers.internal import router as internal_router
 from app.routers.system import router as system_router
 from app.routers.telemetry import router as telemetry_router
 from app.routers.users import router as users_router
+from app.routers.weather import router as weather_router
 
 
 @asynccontextmanager
@@ -105,6 +106,7 @@ app.include_router(alerts_router)
 app.include_router(system_router)
 app.include_router(users_router)
 app.include_router(internal_router)
+app.include_router(weather_router)
 
 
 @app.get("/health/db", tags=["System"])
