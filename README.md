@@ -194,6 +194,7 @@ Setelah backend aktif, dokumentasi interaktif OpenAPI dapat diakses langsung mel
 | `POST` | `/api/v1/telemetry/ingest` | `X-Device-API-Key` | Endpoint penerimaan data telemetri dari mikrokontroler ESP8266 / Simulator (otomatis mencatat alert jika melewati threshold). |
 | `GET` | `/api/v1/telemetry/latest` | JWT Bearer | Mengambil pembacaan 9 metrik sensor terakhir dan status sistem (*normal/warning/critical*). |
 | `GET` | `/api/v1/telemetry/history` | JWT Bearer | Mengambil riwayat data historis/grafik tren dengan interval agregasi (`raw`, `5m`, `10m`, `1h`, `1d`). |
+| `GET` | `/api/v1/telemetry/export/csv` | JWT Bearer | Mengunduh riwayat telemetri dalam format CSV (default 7 hari terakhir). |
 | `GET` | `/api/v1/alerts/config` | JWT Bearer | Mengambil konfigurasi ambang batas *warning* & *critical* saat ini. |
 | `PUT` | `/api/v1/alerts/config` | JWT Bearer | Memperbarui ambang batas *warning* & *critical* pada database. |
 | `GET` | `/api/v1/alerts/log` | JWT Bearer | Mengambil riwayat log peringatan (`from`, `to`, `level`, `limit`) untuk Web Dashboard. |
