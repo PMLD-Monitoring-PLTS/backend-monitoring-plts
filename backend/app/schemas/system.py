@@ -10,6 +10,7 @@ class SystemStatusData(BaseModel):
         description="Waktu terakhir data telemetri diterima (WIB)",
     )
     api_version: str = Field(..., description="Versi API saat ini")
+    server_now: datetime = Field(..., description="Waktu server (WIB), untuk mengoreksi jam klien")
 
 
 class SystemStatusResponse(BaseModel):

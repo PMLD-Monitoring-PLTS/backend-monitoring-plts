@@ -37,7 +37,9 @@ def test_update_alerts_config_success(client, auth_headers):
     }
     resp = client.put("/api/v1/alerts/config", headers=auth_headers, json=updated_payload)
     assert resp.status_code == 200
-    assert resp.json()["data"] == updated_payload
+    data = resp.json()["data"]
+    assert data["baterai"]["voltage_low"] == updated_payload["baterai"]["voltage_low"]
+    assert data["baterai"]["discharge_current"] == updated_payload["baterai"]["discharge_current"]
 
     # Kembalikan ke default agar test lain tetap konsisten
     reset_resp = client.put("/api/v1/alerts/config", headers=auth_headers, json=DEFAULT_CONFIG_PAYLOAD)

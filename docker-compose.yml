@@ -7,11 +7,12 @@ services:
     container_name: plts_db
     restart: unless-stopped
     ports:
-      - "${DB_HOST_PORT:-5433}:5432"
+      # Hanya bisa diakses dari mesin ini (DBeaver lokal), tidak dari jaringan
+      - "127.0.0.1:${DB_HOST_PORT:-5433}:5432"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-plts_db}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?isi POSTGRES_PASSWORD di .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -32,16 +33,29 @@ services:
     container_name: plts_backend
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      # Akses publik lewat nginx dashboard (/api); port ini hanya untuk Swagger lokal
+      - "127.0.0.1:${BACKEND_HOST_PORT:-3000}:3000"
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-plts_db}}
-      DEVICE_API_KEY: ${DEVICE_API_KEY:-ESP8266_PLTS_SECRET_KEY}
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-plts_db}}
+      DEVICE_API_KEY: ${DEVICE_API_KEY:?isi DEVICE_API_KEY di .env}
+      SERVICE_API_KEY: ${SERVICE_API_KEY:?isi SERVICE_API_KEY di .env}
       SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-admin@plts.com}
-      SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-Admin@PLTS2026!}
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-plts_jwt_secret_key_super_secure_2026_antigravity}
+      SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:?isi SUPERADMIN_PASSWORD di .env}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?isi JWT_SECRET_KEY di .env}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-480}
-      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      # Login Google (opsional): kosong = tombol Google disembunyikan. Callback: ${PUBLIC_BASE_URL}/api/v1/auth/google/callback
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      # Lokasi & desain panel (asumsi, lihat simulator/config.py); dipakai simulator dan /weather
+      SITE_LAT: ${SITE_LAT:--7.80}
+      SITE_LON: ${SITE_LON:-110.36}
+      PANEL_WP: ${PANEL_WP:-20}
+      PANEL_TILT: ${PANEL_TILT:-12}
+      PANEL_AZIMUTH: ${PANEL_AZIMUTH:-180}
+      PANEL_PR: ${PANEL_PR:-0.75}
     depends_on:
       db:
         condition: service_healthy
@@ -66,10 +80,17 @@ services:
     restart: unless-stopped
     environment:
       BACKEND_URL: http://backend:3000
-      DEVICE_API_KEY: ${DEVICE_API_KEY:-ESP8266_PLTS_SECRET_KEY}
+      DEVICE_API_KEY: ${DEVICE_API_KEY:?isi DEVICE_API_KEY di .env}
       INTERVAL_SECONDS: ${INTERVAL_SECONDS:-60}
       SCENARIO: ${SCENARIO:-NORMAL}
       CSV_PATH: /app/data/plts_telemetry.csv
+      # Lokasi & desain panel (asumsi, lihat simulator/config.py); dipakai simulator dan /weather
+      SITE_LAT: ${SITE_LAT:--7.80}
+      SITE_LON: ${SITE_LON:-110.36}
+      PANEL_WP: ${PANEL_WP:-20}
+      PANEL_TILT: ${PANEL_TILT:-12}
+      PANEL_AZIMUTH: ${PANEL_AZIMUTH:-180}
+      PANEL_PR: ${PANEL_PR:-0.75}
     depends_on:
       backend:
         condition: service_healthy

@@ -11,7 +11,7 @@ import csv_writer
 # Nilai default untuk lokal, bisa di-override via env var
 # (otomatis dipakai saat dijalankan via Docker Compose)
 # ========================================================
-SCENARIO = os.getenv("SCENARIO", "NORMAL")  # Pilihan: NORMAL, LOW_BATTERY, HIGH_LOAD, LOW_PANEL_OUTPUT
+SCENARIO = os.getenv("SCENARIO", "NORMAL")  # Pilihan: NORMAL, LOW_BATTERY, HIGH_LOAD, LOW_PANEL_OUTPUT (lihat scenario.py)
 SIMULATOR_INTERVAL = int(os.getenv("INTERVAL_SECONDS", "60"))  # Interval pengiriman dalam detik
 
 # Target Ingestion API (sesuai API_Contract.yaml)
@@ -19,7 +19,7 @@ SIMULATOR_INTERVAL = int(os.getenv("INTERVAL_SECONDS", "60"))  # Interval pengir
 # Saat lokal : BACKEND_URL=http://localhost:3000 (default)
 BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:3000")
 API_URL = f"{BACKEND_URL}/api/v1/telemetry/ingest"
-DEVICE_API_KEY = os.getenv("DEVICE_API_KEY", "ESP8266_PLTS_SECRET_KEY")
+DEVICE_API_KEY = os.getenv("DEVICE_API_KEY", "")
 
 
 def send_telemetry_http(url: str, api_key: str, payload: dict):
@@ -55,6 +55,32 @@ def send_telemetry_http(url: str, api_key: str, payload: dict):
         return None, str(e)
 
 
+DEMO_URL = f"{BACKEND_URL}/api/v1/demo/device"
+DEMO_POLL_SECONDS = 5
+
+
+def fetch_demo() -> dict:
+    """State mode demo dari backend (cuaca paksaan, gangguan). Gagal = jalan normal."""
+    req = urllib.request.Request(DEMO_URL, headers={"X-Device-API-Key": DEVICE_API_KEY})
+    try:
+        with urllib.request.urlopen(req, timeout=3) as res:
+            return json.loads(res.read().decode("utf-8"))
+    except Exception:
+        return {}
+
+
+def wait_or_demo_change(version) -> dict:
+    """Tunggu interval kirim, tapi kirim lebih awal begitu admin mengubah mode demo."""
+    waited = 0
+    while waited < SIMULATOR_INTERVAL:
+        sleep(min(DEMO_POLL_SECONDS, SIMULATOR_INTERVAL - waited))
+        waited += DEMO_POLL_SECONDS
+        demo = fetch_demo()
+        if demo and demo.get("version") != version:
+            return demo
+    return fetch_demo()
+
+
 def main():
     print("=" * 65)
     print("SIMULATOR ESP8266 PLTS - HTTP INGESTION CLIENT")
@@ -64,10 +90,11 @@ def main():
     print("=" * 65)
 
     csv_writer.create_csv()
+    demo = fetch_demo()
 
     while True:
         # 1. Baca data sensor yang dihasilkan generator
-        telemetry = generate.generate_telemetry(SCENARIO)
+        telemetry = generate.generate_telemetry(SCENARIO, demo)
         timestamp = telemetry["timestamp"]
         device_id = telemetry["device_id"]
 
@@ -79,14 +106,18 @@ def main():
 
         # 4. Tampilkan status ke console (seperti Serial Monitor pada ESP)
         if status_code == 200:
-            print(f"[{timestamp}] [{device_id}] HTTP 200 OK -> Data berhasil dicatat server.")
+            m = telemetry["metrics"]
+            print(
+                f"[{timestamp}] HTTP 200 OK  panel {m['panel']['power']} W, beban {m['beban']['power']} W, "
+                f"aki {m['baterai']['voltage']} V {m['baterai']['current']} mA (cuaca: {generate.weather_source})"
+            )
         elif status_code in (400, 401, 403, 500):
             print(f"[{timestamp}] [{device_id}] HTTP {status_code} Error: {response_text}")
         else:
             print(f"[{timestamp}] [{device_id}] Koneksi Gagal: Server belum aktif ({response_text})")
             print("   Data tetap berhasil dicatat ke data/plts_telemetry.csv")
 
-        sleep(SIMULATOR_INTERVAL)
+        demo = wait_or_demo_change(demo.get("version"))
 
 
 if __name__ == "__main__":

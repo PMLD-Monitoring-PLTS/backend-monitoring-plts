@@ -32,4 +32,7 @@ COPY . .
 # Buat folder data untuk CSV fallback
 RUN mkdir -p /app/data
 
+# Log langsung tampil di `docker compose logs` (tanpa buffer)
+ENV PYTHONUNBUFFERED=1
+
 CMD ["python", "main.py"]

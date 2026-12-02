@@ -1,64 +1,19 @@
+"""
+Skenario simulasi. NORMAL mengikuti fisika sistem; skenario lain menggeser satu faktor
+supaya alert bisa diuji tanpa menunggu kejadian nyata.
+"""
+
 SCENARIOS = {
-    "NORMAL": {
-        "panel": {
-            "voltage": (12.0, 15.0),
-            "current": (500.0, 1500.0)
-        },
-        "beban": {
-            "voltage": (4.5, 6.0),
-            "current": (100.0, 500.0)
-        },
-        "baterai": {
-            "voltage": (12.0, 14.5),
-            "current": (-1200.0, -300.0)   # negatif = discharge (keluar dari baterai)
-        }
-    },
-
-    "LOW_BATTERY": {
-        "panel": {
-            "voltage": (12.0, 15.0),
-            "current": (500.0, 1500.0)
-        },
-        "beban": {
-            "voltage": (4.5, 6.0),
-            "current": (100.0, 500.0)
-        },
-        "baterai": {
-            "voltage": (10.5, 11.9),       # di bawah ambang warning (12.0V)
-            "current": (-800.0, -200.0)
-        }
-    },
-
-    "HIGH_LOAD": {
-        "panel": {
-            "voltage": (12.0, 15.0),
-            "current": (500.0, 1500.0)
-        },
-        "beban": {
-            "voltage": (4.5, 6.0),
-            "current": (500.0, 1000.0)
-        },
-        "baterai": {
-            "voltage": (12.0, 14.5),
-            "current": (-3500.0, -1500.0)  # discharge tinggi, lewati ambang critical (-3000)
-        }
-    },
-
-    "LOW_PANEL_OUTPUT": {
-        "panel": {
-            "voltage": (12.0, 14.0),
-            "current": (100.0, 400.0)
-        },
-        "beban": {
-            "voltage": (4.5, 6.0),
-            "current": (100.0, 500.0)
-        },
-        "baterai": {
-            "voltage": (12.0, 14.5),
-            "current": (-1200.0, -300.0)
-        }
-    }
+    # Kondisi biasa
+    "NORMAL": {"start_soc": 0.7, "load_scale": 1.0, "panel_scale": 1.0},
+    # Aki hampir habis: tegangan turun di bawah batas peringatan/kritis
+    "LOW_BATTERY": {"start_soc": 0.08, "load_scale": 1.5, "panel_scale": 0.3},
+    # Beban besar: arus beban dan arus discharge aki melewati batas
+    "HIGH_LOAD": {"start_soc": 0.7, "load_scale": 1.0, "panel_scale": 1.0, "extra_load_w": 18.0},
+    # Panel kotor / tertutup bayangan: hanya 20 % daya
+    "LOW_PANEL_OUTPUT": {"start_soc": 0.6, "load_scale": 1.0, "panel_scale": 0.2},
 }
+
 
 def get_scenario(name):
     if name not in SCENARIOS:
