@@ -1,5 +1,6 @@
 """Tes untuk perbaikan: history terpotong, pencabutan token, role, episode alert, offline, ack, cursor, 409, audit, rekap harian, endpoint bot."""
 import os
+import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -95,13 +96,33 @@ def test_change_password_revokes_and_requires_current(client):
     ).json()["access_token"]
     client.post("/api/v1/users", headers={"Authorization": f"Bearer {admin}"}, json={"email": email, "password": "lamaLama1"})
     token = client.post("/api/v1/auth/login", json={"email": email, "password": "lamaLama1"}).json()["access_token"]
+    other = client.post("/api/v1/auth/login", json={"email": email, "password": "lamaLama1"}).json()["access_token"]
+    time.sleep(1.1)  # iat berresolusi detik
     h = {"Authorization": f"Bearer {token}"}
     bad = client.post("/api/v1/auth/change-password", headers=h, json={"current_password": "salah", "new_password": "baruBaru1"})
     assert bad.status_code == 400
     ok = client.post("/api/v1/auth/change-password", headers=h, json={"current_password": "lamaLama1", "new_password": "baruBaru1"})
     assert ok.status_code == 200
     assert client.get("/api/v1/auth/me", headers=h).status_code == 401
+    # Sesi lain (perangkat lain) ikut tidak berlaku
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {other}"}).status_code == 401
     assert client.post("/api/v1/auth/login", json={"email": email, "password": "baruBaru1"}).status_code == 200
+
+
+def test_login_is_throttled_per_email_and_hides_account_existence(client):
+    for email in ("tidak-ada@plts.com", os.getenv("SUPERADMIN_EMAIL")):
+        codes = [client.post("/api/v1/auth/login", json={"email": email, "password": "salah-total"}).status_code for _ in range(6)]
+        assert codes == [401] * 5 + [429], (email, codes)
+    # Password sangat panjang ditolak rapi (bukan 500) untuk email terdaftar maupun tidak
+    long_pw = "a" * 100
+    assert client.post("/api/v1/auth/login", json={"email": "lain@plts.com", "password": long_pw}).status_code == 401
+
+
+def test_export_range_is_capped(client, auth_headers):
+    r = client.get("/api/v1/telemetry/export/csv", headers=auth_headers, params={"from": "2020-01-01T00:00:00+07:00", "to": "2026-01-01T00:00:00+07:00"})
+    assert r.status_code == 400
+    ok = client.get("/api/v1/telemetry/export/csv", headers=auth_headers, params={"from": "2025-12-01T00:00:00+07:00", "to": "2026-01-01T00:00:00+07:00"})
+    assert ok.status_code == 200 and ok.text.startswith("timestamp,device_id")
 
 
 # ---------- episode alert ----------
@@ -234,3 +255,17 @@ def test_bot_subscribe_and_delivery_flow(client, auth_headers, device_headers, c
 
     assert client.delete("/api/v1/internal/telegram/subscribers/4242", headers=SERVICE).status_code == 200
     assert client.get("/api/v1/internal/telegram/subscribers", headers=SERVICE).json()["data"] == []
+
+
+
+def test_telegram_ack_records_tapper_name(client, auth_headers, device_headers, clean_db):
+    ingest(client, device_headers, datetime.now(WIB), batt_v=11.3)
+    alert_id = alerts(client, auth_headers)["alerts"][0]["id"]
+    r = client.post(f"/api/v1/internal/alerts/{alert_id}/ack", headers=SERVICE, json={"name": "Ghanz"})
+    assert r.status_code == 200, r.text
+    item = alerts(client, auth_headers)["alerts"][0]
+    assert item["acknowledged_by"] == "Ghanz" and item["acknowledged_via"] == "telegram"
+    # Ack kedua (orang lain) tidak menimpa yang pertama
+    client.post(f"/api/v1/internal/alerts/{alert_id}/ack", headers=SERVICE, json={"name": "Nayla"})
+    assert alerts(client, auth_headers)["alerts"][0]["acknowledged_by"] == "Ghanz"
+    assert client.post(f"/api/v1/internal/alerts/{alert_id}/ack", json={"name": "x"}).status_code in (401, 403, 422)

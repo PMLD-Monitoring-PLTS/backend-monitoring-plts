@@ -55,6 +55,32 @@ def send_telemetry_http(url: str, api_key: str, payload: dict):
         return None, str(e)
 
 
+DEMO_URL = f"{BACKEND_URL}/api/v1/demo/device"
+DEMO_POLL_SECONDS = 5
+
+
+def fetch_demo() -> dict:
+    """State mode demo dari backend (cuaca paksaan, gangguan). Gagal = jalan normal."""
+    req = urllib.request.Request(DEMO_URL, headers={"X-Device-API-Key": DEVICE_API_KEY})
+    try:
+        with urllib.request.urlopen(req, timeout=3) as res:
+            return json.loads(res.read().decode("utf-8"))
+    except Exception:
+        return {}
+
+
+def wait_or_demo_change(version) -> dict:
+    """Tunggu interval kirim, tapi kirim lebih awal begitu admin mengubah mode demo."""
+    waited = 0
+    while waited < SIMULATOR_INTERVAL:
+        sleep(min(DEMO_POLL_SECONDS, SIMULATOR_INTERVAL - waited))
+        waited += DEMO_POLL_SECONDS
+        demo = fetch_demo()
+        if demo and demo.get("version") != version:
+            return demo
+    return fetch_demo()
+
+
 def main():
     print("=" * 65)
     print("SIMULATOR ESP8266 PLTS - HTTP INGESTION CLIENT")
@@ -64,10 +90,11 @@ def main():
     print("=" * 65)
 
     csv_writer.create_csv()
+    demo = fetch_demo()
 
     while True:
         # 1. Baca data sensor yang dihasilkan generator
-        telemetry = generate.generate_telemetry(SCENARIO)
+        telemetry = generate.generate_telemetry(SCENARIO, demo)
         timestamp = telemetry["timestamp"]
         device_id = telemetry["device_id"]
 
@@ -90,7 +117,7 @@ def main():
             print(f"[{timestamp}] [{device_id}] Koneksi Gagal: Server belum aktif ({response_text})")
             print("   Data tetap berhasil dicatat ke data/plts_telemetry.csv")
 
-        sleep(SIMULATOR_INTERVAL)
+        demo = wait_or_demo_change(demo.get("version"))
 
 
 if __name__ == "__main__":

@@ -8,6 +8,10 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+from datetime import datetime
+
+from app.core import demo
+from app.core.timezone import WIB
 
 SITE_LAT = float(os.getenv("SITE_LAT", "-7.80"))
 SITE_LON = float(os.getenv("SITE_LON", "110.36"))
@@ -113,6 +117,27 @@ def _shape(raw: dict) -> dict:
 
 def get_weather(fetch=None) -> tuple[dict | None, bool]:
     """(data, stale). stale=True bila pengambilan terbaru gagal dan yang dikirim adalah cache lama."""
+    data, stale = _get_real(fetch)
+    return _apply_demo(data), stale
+
+
+def _apply_demo(data: dict | None) -> dict | None:
+    """Cuaca paksaan dari mode demo menimpa kondisi saat ini; prakiraan per jam tetap data asli."""
+    preset = demo.snapshot()["weather"]
+    if data is None or preset is None:
+        return data
+    p = demo.WEATHER_PRESETS[preset]
+    gti = demo.forced_gti(preset, datetime.now(WIB), SITE_LAT, SITE_LON)
+    current = {
+        **data["current"],
+        **{k: p[k] for k in ("condition", "weather_code", "cloud_cover", "precipitation")},
+        "gti": gti,
+        "expected_power_w": expected_power_w(gti),
+    }
+    return {**data, "current": current}
+
+
+def _get_real(fetch=None) -> tuple[dict | None, bool]:
     global _cache, _cached_at
     with _lock:
         if _cache and time.time() - _cached_at < CACHE_SECONDS:

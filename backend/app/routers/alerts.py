@@ -217,7 +217,8 @@ def _alert_items(db: Session, rows: list[AlertLog]) -> list[AlertItem]:
             last_seen_at=to_wib(row.last_seen_at),
             resolved_at=to_wib(row.resolved_at),
             acknowledged_at=to_wib(row.acknowledged_at),
-            acknowledged_by=ack_emails.get(row.acknowledged_by),
+            acknowledged_by=row.acknowledged_name or ack_emails.get(row.acknowledged_by),
+            acknowledged_via=row.acknowledged_via or ("web" if row.acknowledged_by else None),
             delivered_to_telegram=row.id in delivered_ids,
         )
         for row in rows
@@ -308,5 +309,6 @@ def acknowledge_alert(
     if row.acknowledged_at is None:
         row.acknowledged_at = datetime.now(timezone.utc)
         row.acknowledged_by = user.id
+        row.acknowledged_via = "web"
         db.commit()
     return AlertResponse(data=_alert_items(db, [row])[0])

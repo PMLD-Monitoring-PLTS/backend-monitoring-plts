@@ -14,8 +14,10 @@ if not JWT_SECRET_KEY:
 
 def create_access_token(user_id: int, email: str, role: str = "viewer") -> str:
     """Membuat JWT access token berisi user_id, email, role, dan jti (untuk pencabutan saat logout)."""
-    expire = datetime.now(timezone.utc) + timedelta(minutes=JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
+    now = datetime.now(timezone.utc)
+    expire = now + timedelta(minutes=JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
     payload = {
+        "iat": int(now.timestamp()),
         "sub": str(user_id),
         "email": email,
         "role": role,

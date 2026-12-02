@@ -28,6 +28,8 @@ class User(Base):
 
     # Simpan password yang sudah di-hash, bukan password asli
     password = Column(String(255), nullable=False)
+    # Token yang terbit sebelum waktu ini ditolak (ganti password mencabut semua sesi)
+    password_changed_at = Column(DateTime(timezone=True), nullable=True)
 
     # admin: kelola user & ambang batas; viewer: hanya membaca dan acknowledge alert
     role = Column(String(20), nullable=False, server_default="viewer")
@@ -37,6 +39,9 @@ class User(Base):
         nullable=False,
         default=True,
     )
+
+    # Permintaan akses dari login Google yang belum disetujui admin (is_active ikut False)
+    pending = Column(Boolean, nullable=False, server_default="false")
 
     created_at = Column(
         DateTime(timezone=True),

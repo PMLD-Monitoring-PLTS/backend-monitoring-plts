@@ -1,4 +1,5 @@
 import csv
+import hmac
 import io
 import os
 from datetime import datetime, timedelta
@@ -43,6 +44,21 @@ EXPECTED_DEVICE_KEY = os.getenv("DEVICE_API_KEY", "")
 if not EXPECTED_DEVICE_KEY:
     raise RuntimeError("DEVICE_API_KEY belum dikonfigurasi di .env")
 
+EXPORT_MAX_RANGE = timedelta(days=93)
+EXPORT_COLUMNS = (
+    Telemetry.timestamp,
+    Telemetry.device_id,
+    Telemetry.load_voltage_panel,
+    Telemetry.current_panel,
+    Telemetry.power_panel,
+    Telemetry.load_voltage_beban,
+    Telemetry.current_beban,
+    Telemetry.power_beban,
+    Telemetry.load_voltage_baterai,
+    Telemetry.current_baterai,
+    Telemetry.power_baterai,
+)
+
 # Pemetaan nilai interval dari query param ke interval SQL
 INTERVAL_MAP = {
     "5m":  "5 minutes",
@@ -63,7 +79,7 @@ def ingest_telemetry(
     x_device_api_key: str = Header(..., alias="X-Device-API-Key"),
     db: Session = Depends(get_db),
 ):
-    if x_device_api_key != EXPECTED_DEVICE_KEY:
+    if not hmac.compare_digest(x_device_api_key.encode(), EXPECTED_DEVICE_KEY.encode()):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Akses ditolak. Kredensial tidak valid.",
@@ -89,9 +105,10 @@ def ingest_telemetry(
         db.commit()
     except SQLAlchemyError as err:
         db.rollback()
+        print(f"[Ingest] Gagal menyimpan: {err}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Gagal menyimpan data ke database: {str(err)}",
+            detail="Gagal menyimpan data ke database.",
         )
 
     return IngestResponse(
@@ -350,9 +367,15 @@ def export_telemetry_csv(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Parameter `from` harus lebih awal dari `to`.",
         )
+    # Semua baris dimuat ke memori sebelum dikirim, jadi rentang dibatasi (±134 ribu baris per 93 hari)
+    if resolved_to - resolved_from > EXPORT_MAX_RANGE:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Rentang ekspor maksimal {EXPORT_MAX_RANGE.days} hari.",
+        )
 
     records = (
-        db.query(Telemetry)
+        db.query(*EXPORT_COLUMNS)
         .filter(Telemetry.timestamp >= resolved_from, Telemetry.timestamp <= resolved_to)
         .order_by(Telemetry.timestamp.asc())
         .all()

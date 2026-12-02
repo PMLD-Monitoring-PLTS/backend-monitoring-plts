@@ -64,7 +64,8 @@ class AlertItem(BaseModel):
     last_seen_at: datetime | None = Field(None, description="Pembacaan terakhir yang masih melewati batas")
     resolved_at: datetime | None = None
     acknowledged_at: datetime | None = None
-    acknowledged_by: str | None = Field(None, description="Email pengguna yang acknowledge")
+    acknowledged_by: str | None = Field(None, description="Siapa yang menandai dilihat: email (web) atau nama Telegram")
+    acknowledged_via: Literal["web", "telegram"] | None = Field(None, description="Ditandai dari dashboard atau dari Telegram")
     delivered_to_telegram: bool
 
 

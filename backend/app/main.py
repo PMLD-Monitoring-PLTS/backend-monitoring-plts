@@ -21,6 +21,8 @@ from app.core.seeder import seed_superadmin, seed_thresholds
 from app.core.thresholds import check_device_offline
 from app.routers.alerts import router as alerts_router
 from app.routers.auth import router as auth_router
+from app.routers.auth_google import router as auth_google_router
+from app.routers.demo import router as demo_router
 from app.routers.internal import router as internal_router
 from app.routers.system import router as system_router
 from app.routers.telemetry import router as telemetry_router
@@ -101,12 +103,14 @@ app.add_middleware(
 
 # Registrasi Router
 app.include_router(auth_router)
+app.include_router(auth_google_router)
 app.include_router(telemetry_router)
 app.include_router(alerts_router)
 app.include_router(system_router)
 app.include_router(users_router)
 app.include_router(internal_router)
 app.include_router(weather_router)
+app.include_router(demo_router)
 
 
 @app.get("/health/db", tags=["System"])

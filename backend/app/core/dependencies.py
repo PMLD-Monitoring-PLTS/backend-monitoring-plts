@@ -47,7 +47,9 @@ def get_current_user(
         current_user: User = Depends(get_current_user)
     """
     user = db.query(User).filter(User.id == int(payload["sub"])).first()
-    if user is None or not user.is_active:
+    changed = user.password_changed_at if user is not None else None
+    stale = changed is not None and payload.get("iat", 0) < int(changed.timestamp())
+    if user is None or not user.is_active or stale:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token tidak valid atau sudah expired.",

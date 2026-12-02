@@ -1,5 +1,7 @@
 import json
 import os
+import random
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 from flicker import CloudFlicker
@@ -33,6 +35,19 @@ def save_soc(soc: float) -> None:
         pass
 
 
+def apply_fault(r: Reading, fault: str | None) -> Reading:
+    """Gangguan dari mode demo menimpa pembacaan sensor saja; kondisi aki di model tidak ikut berubah."""
+    if fault == "battery_low":
+        # Di bawah batas kritis default 11,5 V, aki sedang dikosongkan
+        v, ma = round(11.32 + random.uniform(-0.04, 0.04), 2), round(-650 + random.uniform(-40, 40), 2)
+        return replace(r, batt_v=v, batt_ma=ma, batt_w=round(v * ma / 1000, 2))
+    if fault == "overload":
+        # Arus beban 5 V di atas batas kritis default 3000 mA
+        ma = round(3350 + random.uniform(-60, 60), 2)
+        return replace(r, load_ma=ma, load_w=round(r.load_v * ma / 1000, 2) if r.load_v else 0.0)
+    return r
+
+
 def payload(when: datetime, r: Reading) -> dict:
     """Payload sesuai IngestRequest di API contract. Timestamp ISO 8601 WIB, contoh 2026-11-05T18:05:00+07:00."""
     return {
@@ -53,7 +68,7 @@ _last: datetime | None = None
 weather_source = "-"
 
 
-def generate_telemetry(scenario):
+def generate_telemetry(scenario, demo: dict | None = None):
     global _plant, _last, weather_source
     config = get_scenario(scenario)
     if _plant is None:
@@ -70,8 +85,12 @@ def generate_telemetry(scenario):
     dt_hours = min((now - _last).total_seconds(), 600) / 3600 if _last else 1 / 60
     _last = now
 
+    demo = demo or {}
     gti, cloud, weather_source = _weather.now(now)
+    if demo.get("gti") is not None:
+        gti, cloud, weather_source = demo["gti"], demo["cloud_cover"], "demo"
     reading = _plant.step(now, gti * _flicker.factor(cloud, dt_hours * 60), dt_hours)
+    reading = apply_fault(reading, demo.get("fault"))
     if scenario == "NORMAL":
         save_soc(_plant.soc)
     return payload(now, reading)

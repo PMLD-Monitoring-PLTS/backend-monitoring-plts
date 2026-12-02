@@ -34,3 +34,6 @@ class AlertLog(Base):
     resolved_at = Column(DateTime(timezone=True), nullable=True)
     acknowledged_at = Column(DateTime(timezone=True), nullable=True)
     acknowledged_by = Column(BigInteger, ForeignKey("users.id"), nullable=True)
+    # Ack dari Telegram tidak punya akun dashboard: simpan nama Telegram penekan tombol
+    acknowledged_name = Column(String(100), nullable=True)
+    acknowledged_via = Column(String(20), nullable=True)  # "web" | "telegram"

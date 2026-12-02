@@ -59,3 +59,11 @@ def device_headers():
     """Header otentikasi X-Device-API-Key untuk simulator/IoT."""
     key = os.getenv("DEVICE_API_KEY", "ESP8266_PLTS_SECRET_KEY")
     return {"X-Device-API-Key": key}
+
+
+@pytest.fixture(autouse=True)
+def reset_login_limiter():
+    """Batas percobaan login disimpan di memori proses; tiap tes mulai dari nol."""
+    from app.routers.auth import login_limiter
+    login_limiter._fails.clear()
+    yield

@@ -7,7 +7,7 @@ Role = Literal["admin", "viewer"]
 
 class LoginRequest(BaseModel):
     email: EmailStr = Field(..., description="Email pengguna")
-    password: str = Field(..., description="Password pengguna")
+    password: str = Field(..., max_length=256, description="Password pengguna")
 
 
 class LoginResponse(BaseModel):
@@ -43,6 +43,7 @@ class UserItem(BaseModel):
     email: EmailStr
     role: Role
     is_active: bool
+    pending: bool = False
 
 
 class UsersResponse(BaseModel):
@@ -57,7 +58,8 @@ class UserResponse(BaseModel):
 
 class CreateUserRequest(BaseModel):
     email: EmailStr
-    password: str = Field(..., min_length=8)
+    # Kosong = akun hanya bisa masuk lewat Google (password acak yang tidak diketahui siapa pun)
+    password: str | None = Field(None, min_length=8)
     role: Role = "viewer"
 
 

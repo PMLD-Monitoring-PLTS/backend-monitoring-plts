@@ -9,7 +9,10 @@ from app.core.database import get_db
 from app.models.alert_deliveries import AlertDeliveries
 from app.models.alert_logs import AlertLog
 from app.models.telegram_users import TelegramUser
+from pydantic import BaseModel, Field
+
 from app.routers.alerts import _alert_items, _parse_alert_id
+from app.schemas.alerts import AlertResponse
 from app.schemas.internal import (
     DeliveryReport,
     OkResponse,
@@ -96,3 +99,21 @@ def report_delivery(body: DeliveryReport, db: Session = Depends(get_db)):
     )
     db.commit()
     return OkResponse()
+
+
+class TelegramAck(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100, description="Nama Telegram yang menekan tombol")
+
+
+@router.post("/alerts/{alert_id}/ack", response_model=AlertResponse, summary="Tandai dilihat dari Telegram")
+def telegram_ack(alert_id: str, body: TelegramAck, db: Session = Depends(get_db)):
+    """Dipanggil bot saat tombol "Tandai dilihat" ditekan. Ack pertama yang dicatat; berikutnya diabaikan."""
+    row = db.get(AlertLog, _parse_alert_id(alert_id))
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert tidak ditemukan.")
+    if row.acknowledged_at is None:
+        row.acknowledged_at = datetime.now(timezone.utc)
+        row.acknowledged_name = body.name.strip()[:100]
+        row.acknowledged_via = "telegram"
+        db.commit()
+    return AlertResponse(data=_alert_items(db, [row])[0])
